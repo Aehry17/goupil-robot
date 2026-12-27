@@ -199,6 +199,30 @@ for (const [uid, liste] of Object.entries(parAuteur)) {
   for (const c of liste) envoyes["course-" + c.id] = maintenant;
 }
 
+// 2 ter. La veille du départ en vacances, à partir de 18h : la valise est-elle bouclée ?
+try {
+  const ici = new Date(maintenant);
+  const lendemain = new Date(ici.getFullYear(), ici.getMonth(), ici.getDate() + 1);
+  const cleDemain = `${lendemain.getFullYear()}-${String(lendemain.getMonth() + 1).padStart(2, "0")}-${String(lendemain.getDate()).padStart(2, "0")}`;
+  if (ici.getHours() >= 18) {
+    const [voyagesSnap, affairesSnap] = await Promise.all([db.collection("voyages").get(), db.collection("affaires").get()]);
+    const toutesAffaires = affairesSnap.docs.map((d) => d.data());
+    for (const d of voyagesSnap.docs) {
+      const v = d.data();
+      const cle = "valise-" + d.id + "-" + v.debut;
+      if (v.debut !== cleDemain || envoyes[cle]) continue;
+      const reste = toutesAffaires.filter((a) => a.voyageId === d.id && !a.coche).length;
+      const body = reste > 0
+        ? `Demain, départ pour ${v.destination} ! Il reste ${reste} affaire${reste > 1 ? "s" : ""} à mettre dans la valise 🧳`
+        : `Demain, départ pour ${v.destination} ! La valise est prête, bonnes vacances 🦊`;
+      if (reste > 0 || !v.ferme) await envoyerA(abonnements, { title: "🏖 Goupil · Vacances", body, tag: cle });
+      envoyes[cle] = maintenant;
+    }
+  }
+} catch (e) {
+  console.log("Rappel des vacances impossible :", e.message);
+}
+
 // 3. Les tests demandés depuis l'app
 for (const abo of abonnements.filter((a) => a.testDemande)) {
   await envoyerA([abo], { title: "🦊 Goupil · Test", body: "Coucou ! Si tu me vois, les notifications marchent 💕", tag: "test" });
